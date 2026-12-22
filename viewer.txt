@@ -1,0 +1,36 @@
+<!doctype html><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>Touch / Shape</title>
+<style>body{background:#0a1924;color:#e9f4f4;font:16px system-ui;margin:4% auto;width:min(1000px,94%)}small,b{color:#64dcca;letter-spacing:2px}h1{font-size:clamp(22px,4vw,38px)}canvas{background:radial-gradient(#153948,#102330);width:100%;border-radius:16px;touch-action:none;cursor:grab}select,button{padding:10px 16px;color:white;background:#205364;border:0;border-radius:7px;font-size:16px}input{width:50%;accent-color:#5defcf}p{color:#adcbd4}strong{color:#ffbf66}div{display:flex;justify-content:space-around;margin:16px 0}output{line-height:2}</style>
+<small>TOUCH / SHAPE  ·  SIMULATION</small><h1>触摸 32 次，能还原多少形状？</h1>
+<select id="obj"><option>椭球</option><option>圆角盒</option><option>三瓣体</option><option selected>未见过的凹凸体</option></select> <button id="play">逐步回放</button> <button id="save">导出重建 OBJ</button>
+<div><b>目标物体</b><b>当前重建 · <strong>已触点</strong></b></div>
+<canvas id="cv" width="1400" height="610"></canvas>
+<p>拖动旋转两侧模型 · 调整触摸次数 <input id="step" type="range" min="1" max="32" value="8"></p><output id="info"></output><p>Short 策略实测轨迹回放，噪声标准差 0.02。半径以物体平均半径为单位。右侧网格只用已获取的读数生成。无实体力反馈。</p>
+<script>
+const [u,f,data]=DATA_HERE,ctx=cv.getContext('2d')
+let a=.65,b=-.35,timer
+function project([x,y,z],r){
+let h=x*Math.cos(a)-z*Math.sin(a),k=z*Math.cos(a)+x*Math.sin(a)
+return [h*r,(y*Math.cos(b)-k*Math.sin(b))*r,(k*Math.cos(b)+y*Math.sin(b))*r]}
+function mesh(r,offset,path){
+let pts=u.map((v,i)=>project(v,r[i]))
+let depth=t=>t.reduce((s,i)=>s+pts[i][2],0)
+for(let tri of [...f].sort((x,y)=>depth(x)-depth(y))){
+let [A,B,C]=tri.map(i=>pts[i]),[x,y,z]=B.map((e,i)=>e-A[i]),[l,m,n]=C.map((e,i)=>e-A[i])
+let X=y*n-z*m,Y=z*l-x*n,Z=x*m-y*l
+if((X*A[0]+Y*A[1]+Z*A[2])*Z<=0)continue
+let light=Math.max(0,(-.4*X-.6*Y+.65*Z)*Math.sign(Z)/Math.hypot(X,Y,Z))
+ctx.beginPath();for(let p of [A,B,C])ctx.lineTo(offset+188*p[0],305+188*p[1])
+ctx.closePath();ctx.fillStyle='hsl('+(offset<700?202:169)+' 52% '+(25+light*50)+'%)';ctx.fill();ctx.strokeStyle='#10233055';ctx.stroke()
+}
+for(let i of path){let [x,y,z]=pts[i];ctx.globalAlpha=z<0?.21:1;ctx.beginPath();ctx.arc(offset+188*x,305+188*y,8,0,7);ctx.fillStyle='#ffb345';ctx.fill();ctx.globalAlpha=1}}
+function draw(){let [r,frames]=data[obj.selectedIndex], [m,path,e,d,p]=frames[step.value-1];ctx.clearRect(0,0,1400,610);mesh(r,350,[]);mesh(m,1050,path)
+info.innerText='触摸 '+step.value+' / 32　径向 RMSE '+e+'　累计转角 '+d+' rad\n模型权重　椭球 '+p[0]+'　圆角盒 '+p[1]+'　三瓣体 '+p[2]}
+cv.onpointerdown=e=>cv.setPointerCapture(e.pointerId)
+cv.onpointermove=e=>{if(cv.hasPointerCapture(e.pointerId)){a+=e.movementX*.012;b+=e.movementY*.012;draw()}}
+step.oninput=obj.onchange=draw
+play.onclick=()=>{clearInterval(timer);step.value=1;draw();timer=setInterval(()=>{step.value++;draw();if(step.value==32)clearInterval(timer)},310)}
+save.onclick=()=>{let m=data[obj.selectedIndex][1][step.value-1][0],link=document.createElement('a')
+let lines=u.map((v,i)=>'v '+v.map(x=>x*m[i]).join(' '))
+for(let [i,j,k] of f){let [x,y,z]=u[i],[l,h,n]=u[j],[r,s,t]=u[k];if(x*(h*t-n*s)+y*(n*r-l*t)+z*(l*s-h*r)<0)[j,k]=[k,j];lines.push('f '+[i+1,j+1,k+1].join(' '))}
+link.href=URL.createObjectURL(new Blob([lines.join('\n')]));link.download='shape.obj';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000)}
+draw()</script>
