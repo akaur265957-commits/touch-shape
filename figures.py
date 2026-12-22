@@ -1,0 +1,73 @@
+"""Recreate all report plots using numerical tables only."""
+import numpy as np,pandas as pd,matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+plt.rcParams.update({'font.family':'serif','font.size':9,'axes.spines.top':False,'axes.spines.right':False,'axes.grid':True,'grid.alpha':.22,'axes.axisbelow':True})
+C=['#01695f','#c5542b','#3d5b90','#826294','#b79139']
+def save(name):
+    plt.tight_layout(pad=.4,w_pad=1.1)
+    plt.savefig(name+'.png',dpi=260)
+    plt.close()
+def read(n):return pd.read_csv(n+'.csv')
+d=read('SSVTP_features');y=d.iloc[:,1:11]
+fig,(a,b)=plt.subplots(1,2,figsize=(6.8,2.84))
+a.barh(y.columns,y.sum(),color=C[0],height=.68)
+a.invert_yaxis();a.set_xlabel('Positive mentions')
+b.grid(False)
+im=b.imshow(y.corr(),cmap='BrBG',vmin=-.5,vmax=.5)
+b.set(xticks=range(10),yticks=range(10),yticklabels=y.columns,xticklabels=y.columns)
+b.tick_params(axis='x',labelrotation=65,labelsize=8)
+fig.colorbar(im,ax=b,shrink=.85)
+save('tags')
+s=read('seeds')
+fig,(a,b)=plt.subplots(1,2,figsize=(6.8,2.25))
+for i,k in enumerate(['block','random']):
+    r=s[(s['mode']==k)&(s.seed==13)]
+    v=r.iloc[:,-15:].values
+    a.plot(np.arange(1,16),v.mean(0),color=C[i],label=k.capitalize(),lw=1.8)
+    a.fill_between(np.arange(1,16),v.min(0),v.max(0),color=C[i],alpha=.1)
+    for j,m in enumerate(['rgb','tac','equal']):
+        b.scatter(j+i*.24-.12+np.linspace(-.045,.045,5),r[m],color=C[i],s=15)
+        b.plot([j+i*.24-.2,j+i*.24-.04],[r[m].mean()]*2,color=C[i],lw=2)
+a.set(xlabel='Epoch',ylabel='Validation cross-entropy',xticks=[1,4,7,10,13,15]);a.legend(frameon=False)
+b.set(xticks=range(3),xticklabels=['Vision','Touch','Mean'],ylabel='Test mAP',xlim=(-.4,2.4))
+save('split')
+r=read('blend_routes')
+fig,(a,b)=plt.subplots(1,2,figsize=(6.8,2.45))
+for k,c in zip(['Vector','Random','Entropy','Gap'],C):
+    v=r[r.policy==k].groupby('budget').Brier.mean()
+    a.plot(100*v.index,v,'o-',ms=3,color=c,label=k)
+a.set(xlabel='Pairs queried (%)',ylabel='Brier loss',xticks=[0,25,50,75,100]);a.legend(frameon=False,fontsize=8)
+v=read('blend_ci').query('policy=="Vector" and budget==.25').sort_values('delta')
+b.axvline(0,color='0.45',lw=.8)
+b.errorbar(v.delta*1000,v.ref,xerr=np.stack([v.delta-v.lo,v.hi-v.delta])*1000,fmt='o',color=C[0],capsize=3)
+b.set_xlabel('Advantage over reference (×1000)')
+save('budget')
+fig,(a,b)=plt.subplots(1,2,figsize=(6.8,2.65))
+v=read('ap').groupby('model').mean().iloc[:,1:]
+for j,k in enumerate(['Vision','Touch','Equal']):
+    a.scatter(v.loc[k],np.arange(10)+.16*(j-1),label=k,color=C[j],s=14)
+a.set(yticks=range(10),yticklabels=v.columns,xlabel='Average precision')
+a.legend(frameon=False,fontsize=8,loc='upper right')
+r=read('mismatch').groupby('fraction').mAP.mean()
+b.plot(100*r.index,r,'o-',color=C[0],ms=4)
+b.axhline(v.loc['Vision'].mean(),linestyle='--',color=C[1],label='RGB alone')
+b.set(xlabel='Shuffled contacts (%)',ylabel='Mean average precision')
+b.legend(frameon=False,fontsize=8)
+save('shift')
+fig,(a,b)=plt.subplots(1,2,figsize=(6.8,2.24))
+p=read('blend_predictions')
+bins=p.groupby('fold').Vector.transform(lambda x:pd.qcut(x,10,labels=False))
+z=p.groupby(bins)[['gain','Vector']].mean()
+a.plot(z.index+1,z.gain*1000,'o-',color=C[0],ms=3,label='Observed')
+a.plot(z.index+1,z.Vector*1000,'s--',color=C[1],ms=3,label='Predicted')
+a.legend(frameon=False,fontsize=8)
+a.set(xlabel='Rank decile (low to high)',ylabel='Mean gain (×1000)')
+h=read('holdout').sort_values('score',ascending=False)
+b.bar(np.arange(1,47),(h.RGB-h.Full)*1000,color=np.where(h.selected,C[0],'#9caec3'))
+b.axhline(0,lw=.6,color='black')
+b.set(xlabel='Release test rank',ylabel='Observed gain (×1000)')
+save('rank')
+print(z.round(5),h[h.selected].eval('RGB>Full').sum(),len(h))
+print(h[h.selected].nsmallest(1,'RGB'))
+print(h[h.selected].assign(change=h.Full-h.RGB).nlargest(1,'change'))
