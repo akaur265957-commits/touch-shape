@@ -1,4 +1,4 @@
-# Which surfaces are worth touching?
+# Gain-Guided Active Tactile Acquisition for Multimodal Surface Attribute Classification
 
 **Main study · multilabel classification and selective acquisition on real robot contacts**
 
